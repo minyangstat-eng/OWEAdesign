@@ -168,7 +168,7 @@
 #' @seealso \code{\link{simulate_design}}, \code{\link{optimal_design}},
 #'   \code{\link{design_information}}.
 #' @examples
-#' sim <-simulate_design(support = cbind(c(-1, 0, 1)), counts = c(10, 10, 10),
+#' sim <- simulate_design(support = cbind(c(-1, 0, 1)), counts = c(10, 10, 10),
 #'                        link = "logit", x = 1, xx = list(c(1, 1)),
 #'                        theta = c(0.5, 1, -0.5), seed = 1, fit = FALSE)
 #' fit_design(sim$data, link = "logit", x = 1, xx = list(c(1, 1)))

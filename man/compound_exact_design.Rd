@@ -92,7 +92,7 @@ set is the full grid, as before. Supply \code{candidate_set} to control the
 points exactly.
 }
 \examples{
-f1 <-function(x, th) { q <- c(1, x[1]); e <- sum(q * th)
+f1 <- function(x, th) { q <- c(1, x[1]); e <- sum(q * th)
                         (exp(e / 2) / (1 + exp(e))) * q }
 f2 <- function(x, th) { q <- c(1, x[1], x[1]^2); e <- sum(q * th)
                         (exp(e / 2) / (1 + exp(e))) * q }

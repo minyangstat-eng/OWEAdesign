@@ -1,3 +1,51 @@
+# OWEAdesign 0.6.1
+
+A bug-fix release. Every fix concerns one error, "Could not find a
+non-singular starting design after 50 tries", which could stop
+`optimal_design()`, `exact_design()` and `owea()` for a model and a design
+region that are perfectly valid. It had four causes.
+
+* The automatic warm start (`auto_warm_start = TRUE`, used when the first
+  solve does not converge) built its coarse grid with one step for all
+  covariates, the largest covariate range divided by 6. That grid could not
+  carry the model -- and the call stopped with the error instead of returning
+  the design it already had -- when (i) there is one covariate and the model
+  has 8 or more parameters (the grid had 7 points), (ii) two covariates have
+  ranges that differ by a factor of 12 or more (the shorter one got a single
+  level), or (iii) a continuous covariate sits next to a factor with many
+  levels. The coarse grid now has the same number of levels over each
+  covariate's own range: 7, or as many as the model needs. A coarse grid of
+  more than 1e6 points (a candidate set with many columns) is not built. And
+  whatever goes wrong in the warm start, the design of the first solve is
+  returned with the usual non-convergence warning.
+* The test that decides whether a starting design is non-singular was an
+  absolute one, `det(M) > 1e-20`. A well-posed model whose information matrix
+  has a small determinant only because of its scale -- polynomial regression
+  of degree 9 or more in the monomial basis, a quadratic in a covariate that
+  varies over [0, 0.0001] -- could not be started at all. The test is now
+  scale-free: the reciprocal condition number of the information matrix scaled
+  to unit diagonal.
+* The search for a starting design ended in 50 random draws of `k + 1`
+  candidate points. On a grid that does carry the model all of them can miss,
+  so the outcome depended on the random seed. When the quick choices fail, a
+  starting design is now built by construction (greedy rank building, at most
+  `k` points); it is found whenever the candidate set carries the model.
+* Start grids were given "at least `k + 1` points", which is not enough when
+  one of several covariates carries many model terms: with 9 polynomial terms
+  in `x1` and a linear term in `x2` the 4 x 4 grid has 16 points but only 4
+  levels of `x1`. With `continuous = TRUE` such a model stopped with the error
+  for `info_matrix` input and returned a useless design for `info_vector`
+  input. The start grid of the continuous search (see `init_levels`) and the
+  coarse grid of the warm start now get levels until the information matrix of
+  the whole grid is non-singular.
+
+When the error does appear now, the candidate points cannot carry the model,
+and the message says so: it gives the rank of the information matrix of all
+candidate points together and the number of parameters, or reports that the
+model is too ill-conditioned in its parametrisation.
+
+Problems that were solved before are solved as before.
+
 # OWEAdesign 0.6.0
 
 * The package is renamed from `owea` to `OWEAdesign`, for submission to CRAN:

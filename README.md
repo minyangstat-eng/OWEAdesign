@@ -22,6 +22,36 @@ on it.
 
 ---
 
+## What's new in 0.6.1
+
+`OWEAdesign` is on CRAN: `install.packages("OWEAdesign")`.
+
+A bug-fix release. One error, *"Could not find a non-singular starting design
+after 50 tries"*, could stop `optimal_design()` for a model and a design region
+that are perfectly valid. Its four causes are fixed:
+
+- **The automatic warm start** (`auto_warm_start`, used when the first solve
+  does not converge) built a coarse grid that could not carry the model when
+  there is one covariate and 8 or more parameters, when two covariates have
+  very different ranges, or when a covariate sits next to a factor with many
+  levels. Its grid now has enough levels over each covariate's own range, and
+  a failure inside the warm start can no longer stop a call.
+- **Badly scaled but well-posed models** (a polynomial of degree 9 or more in
+  the monomial basis, a covariate that varies over `[0, 0.0001]`) could not be
+  started, because the test for a non-singular starting design was an absolute
+  one on the determinant. The test is now scale-free.
+- **The search for a starting design** ended in random draws and so depended
+  on the random seed. A starting design is now built by construction whenever
+  the candidate points carry the model.
+- **Start grids** (the continuous search with `continuous = TRUE`, and the
+  warm start) now get levels until the grid carries the model; "at least
+  `k + 1` points" is not enough when one of several covariates carries many
+  model terms.
+
+When the error does appear now, the candidate points really cannot carry the
+model, and the message gives the reason. Problems that were solved before are
+solved as before.
+
 ## What's new in 0.6.0
 
 - **The package is now called `OWEAdesign`** (it was `owea`), for submission to
@@ -707,7 +737,15 @@ result is a maximum over the points examined rather than an exhaustive scan
 
 ## 13. Installation
 
-The package compiles C++ on install, so every user needs:
+The released version is on CRAN, with binaries for Windows and macOS (no
+compiler needed there):
+
+```r
+install.packages("OWEAdesign")
+```
+
+The development version is on GitHub. It compiles C++ on install (as does a
+source install from CRAN, e.g. on Linux), so it needs:
 
 1. **R ≥ 4.0**.
 2. A **C++ toolchain**:

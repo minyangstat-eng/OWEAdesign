@@ -11,6 +11,61 @@
   }, integer(1))
 }
 
+# The coarse grid behind the auto warm start of optimal_design(): L equally
+# spaced levels over the range of each continuous covariate (both ends
+# included), all levels of every factor.  L = 7, or more when 7 levels give
+# fewer than k + 1 grid points: a grid with fewer points than parameters cannot
+# carry a non-singular starting design.  Each covariate is stepped over its OWN
+# range: one common step (the largest range / 6, as used before) leaves a
+# covariate with a much shorter range, or one next to a factor with many
+# levels, with one or two levels.  `levels` fixes L instead (the search of
+# .start_grid_search() for a grid that carries the model).  Returns the
+# first-stage step of each covariate (1 as a placeholder for a factor and for a
+# covariate of zero range, which has a single level), the number of levels L
+# and the number n of grid points.
+.warm_start_grid <- function(blo, bhi, is_factor, nlevels, k, levels = NULL) {
+  rng  <- bhi - blo
+  free <- !is_factor & is.finite(rng) & rng > 0
+  nfac <- if (any(is_factor)) prod(nlevels[is_factor]) else 1
+  if (is.null(levels)) {
+    L <- 7L
+    if (any(free)) while (L^sum(free) * nfac < k + 1) L <- L + 1L
+  } else L <- as.integer(levels)
+  step <- rep(1, length(blo))
+  step[free] <- rng[free] / (L - 1L)
+  list(step = step, levels = L, n = L^sum(free) * nfac)
+}
+
+# The number of levels of a start grid, decided by the information the grid
+# carries.  Counting points is not enough: a grid with at least k + 1 points is
+# still singular for the model when one covariate carries more model terms than
+# it has levels (9 polynomial terms in x1 and a linear term in x2: k = 10, and
+# the 4 x 4 grid has 16 points but 4 levels of x1).  So, starting from L0
+# levels, levels are added until the information matrix of the WHOLE grid (all
+# its points with equal weights, plus an existing design infor0) is
+# non-singular -- which is exactly when a non-singular starting design exists
+# on it.  At most L_max levels are tried, no grid beyond L0 with more than
+# n_max points, and none that a further level would not enlarge (no covariate
+# left to step over).  `grid_of(L)` builds the grid, `n_of(L)` gives its number
+# of points, `info_of(X)` the scaled information of the points of a grid.
+# Returns list(levels, X, sX, ok) for the grid chosen; if none of the grids
+# tried is non-singular, that of L0 with ok = FALSE.
+.start_grid_search <- function(L0, L_max, n_max, n_of, grid_of, info_of,
+                               info_mode, k, infor0) {
+  L <- as.integer(L0); first <- NULL
+  repeat {
+    X   <- grid_of(L)
+    sX  <- info_of(X)
+    cur <- list(levels = L, X = X, sX = sX,
+                ok = .nonsingular_info(infor0 + .mean_info(sX, info_mode, k)))
+    if (cur$ok) return(cur)
+    if (is.null(first)) first <- cur
+    n_next <- n_of(L + 1L)
+    if (L >= L_max || n_next > n_max || n_next <= nrow(X)) return(first)
+    L <- L + 1L
+  }
+}
+
 #' Run OWEA on a fixed candidate set.
 #'
 #' @param prob a \code{\link{DesignProblem}}.
@@ -51,7 +106,7 @@ owea <- function(prob, eps0 = 1e-6, max_outer = 2000L, verbose = FALSE,
     w  <- rep(1 / length(init_idx), length(init_idx))
     Ic <- prob$infor0 + .info_ind_R(init_idx, w, prob$info_mode,
                                     prob$info_data, prob$k)
-    if (!(det(Ic) > 1e-20 && rcond(Ic) > 1e-14)) init_idx <- integer(0)
+    if (!.nonsingular_info(Ic)) init_idx <- integer(0)
   }
   if (length(init_idx) == 0L)
     init_idx <- .initial_support_idx(prob$X, prob$info_mode, prob$info_data,
@@ -268,8 +323,10 @@ owea <- function(prob, eps0 = 1e-6, max_outer = 2000L, verbose = FALSE,
 #'   (central inside the box, one-sided at its boundary).
 #' @param init_levels number of equally spaced levels per continuous covariate
 #'   of the coarse grid the continuous search starts from (default 3: the two
-#'   ends and the midpoint; raised automatically if the grid would have fewer
-#'   than \eqn{k + 1} points).
+#'   ends and the midpoint). It is raised automatically if the grid would have
+#'   fewer than \eqn{k + 1} points, and then further until the grid carries a
+#'   non-singular design for the model (a covariate with many model terms
+#'   needs as many levels).
 #' @param init_points optional matrix of starting support points for the
 #'   continuous search (one row per point, one column per covariate, factor
 #'   columns holding levels), replacing the coarse grid.
@@ -520,17 +577,49 @@ optimal_design <- function(design_box = NULL, step_sequence = NULL,
     if (!cand$converged && isTRUE(auto_warm_start)) {
       if (verbose)
         cat("  solve did not converge; warm-starting from a coarse multistage solve...\n")
-      sc   <- max(bhi - blo) / 6
-      warm <- multistage(blo, bhi,
-                         .normalize_step_sequence(c(sc, sc / 2, sc / 4), is_factor),
-                         robust_first = FALSE)
-      init2 <- unique(.nearest_idx(X, warm$support))
-      w2 <- rep(1 / length(init2), length(init2))
-      Ic <- infor0 + .info_ind_R(init2, w2, info_mode, scaled, k)
-      if (det(Ic) > 1e-20 && rcond(Ic) > 1e-14) {
-        cand2 <- solve_prepared(X, scaled, init2)
-        if (cand2$converged || cand2$criterion < cand$criterion) cand <- cand2
+      # coarse grid: at least k + 1 points (see .warm_start_grid()), with more
+      # levels if that grid does not carry the model (.start_grid_search(); a
+      # grid with added levels has at most 1e5 points); refined twice around its
+      # solution.  The warm start is an attempt to do better than the cold
+      # solve: if its grid is too large to build (a candidate set with many
+      # columns), if no coarse grid carries the model, or if anything fails on
+      # it, the design of the cold solve is returned, with its non-convergence
+      # warning.
+      g <- .warm_start_grid(blo, bhi, is_factor, nlevels, k)
+      cand2 <- NULL
+      if (g$n <= 1e6) {
+        cand2 <- tryCatch({
+          wg <- function(L) .warm_start_grid(blo, bhi, is_factor, nlevels, k, levels = L)
+          sg <- .start_grid_search(
+            g$levels, max(g$levels, 2L * (k + 1L)), 1e5, function(L) wg(L)$n,
+            function(L) .factor_make_grid(blo, bhi, wg(L)$step, is_factor, nlevels),
+            scaled_of, info_mode, k, infor0)
+          if (!sg$ok) {
+            if (verbose)
+              cat("  no coarse grid carries the model; keeping the cold solve.\n")
+            NULL
+          } else {
+            st   <- wg(sg$levels)$step
+            warm <- multistage(blo, bhi,
+                               .normalize_step_sequence(list(st, st / 2, st / 4), is_factor),
+                               robust_first = FALSE, first = sg)
+            init2 <- unique(.nearest_idx(X, warm$support))
+            w2 <- rep(1 / length(init2), length(init2))
+            Ic <- infor0 + .info_ind_R(init2, w2, info_mode, scaled, k)
+            if (.nonsingular_info(Ic)) solve_prepared(X, scaled, init2) else NULL
+          }
+        }, error = function(e) {
+          .rethrow_if_timeout(e)
+          if (verbose)
+            cat("  the warm start failed (", conditionMessage(e),
+                "); keeping the cold solve.\n", sep = "")
+          NULL
+        })
+      } else if (verbose) {
+        cat(sprintf("  the coarse grid would have %.3g points (> 1e6); no warm start.\n", g$n))
       }
+      if (!is.null(cand2) && (cand2$converged || cand2$criterion < cand$criterion))
+        cand <- cand2
     }
     cand
   }
@@ -555,16 +644,19 @@ optimal_design <- function(design_box = NULL, step_sequence = NULL,
   # multistage refinement over a box (NO merging in the stages).  Tracks the grid
   # of the last accepted stage so merging can be applied once, at the end.
   # `steps` is a list of per-covariate `by` vectors, one per stage (coarsest
-  # first); see .normalize_step_sequence().
-  multistage <- function(blo, bhi, steps, robust_first = FALSE) {
+  # first); see .normalize_step_sequence().  `first` optionally hands over the
+  # first-stage grid and its scaled information (list(X, sX)) when the caller
+  # has built them already.
+  multistage <- function(blo, bhi, steps, robust_first = FALSE, first = NULL) {
     res <- NULL; res_X <- NULL; res_step <- NULL
     times <- numeric(0); gsz <- integer(0)
     fmt_step <- function(s) paste(format(s[!is_factor]), collapse = ",")
     for (i in seq_along(steps)) {
       step <- steps[[i]]
       if (i == 1L) {
-        X  <- .factor_make_grid(blo, bhi, step, is_factor, nlevels)
-        sX <- scaled_of(X)
+        X  <- if (is.null(first)) .factor_make_grid(blo, bhi, step, is_factor, nlevels)
+              else first$X
+        sX <- if (is.null(first)) scaled_of(X) else first$sX
         tt <- system.time(
           cand <- if (use_ma)
                     ma_or(X, sX, function()
@@ -694,12 +786,18 @@ optimal_design <- function(design_box = NULL, step_sequence = NULL,
       t_init <- 0; n_grid <- nrow(X0)
     } else {
       # the OWEA engine on a small coarse grid: init_levels levels per continuous
-      # covariate (raised if that gives fewer than k + 1 points) x factor levels
+      # covariate x factor levels; more levels if that gives fewer than k + 1
+      # points, and then as many as it takes for the grid to carry the model
+      # (.start_grid_search(); a grid with added levels has at most 1e5 points)
       L <- max(2L, as.integer(init_levels))
       nfac <- if (any(is_factor)) prod(nlevels[is_factor]) else 1
       while (L^sum(!is_factor) * nfac < k + 1 && L < 50L) L <- L + 1L
-      X0 <- .cont_initial_grid(box_lo, box_hi, is_factor, nlevels, L)
-      sX <- scaled_of(X0)
+      nvar <- sum(!is_factor & box_hi > box_lo)
+      sg <- .start_grid_search(
+        L, max(L, 2L * (k + 1L)), 1e5, function(L) L^nvar * nfac,
+        function(L) .cont_initial_grid(box_lo, box_hi, is_factor, nlevels, L),
+        scaled_of, info_mode, k, infor0)
+      L <- sg$levels; X0 <- sg$X; sX <- sg$sX
       t_init <- system.time(
         g0 <- solve_prepared(X0, sX,
                              .initial_support_idx(X0, info_mode, sX, k, infor0,

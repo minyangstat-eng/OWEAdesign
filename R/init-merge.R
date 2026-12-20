@@ -174,7 +174,7 @@
     if (length(idx) < 1L) return(NULL)
     w  <- rep(1 / length(idx), length(idx))
     Ic <- infor0 + .info_ind_R(idx, w, info_mode, info_data, k)
-    if (det(Ic) > 1e-20 && rcond(Ic) > 1e-14) idx else NULL
+    if (.nonsingular_info(Ic)) idx else NULL
   }
 
   if (init_method == "MA") {
@@ -196,7 +196,7 @@
       for (j in seq.int(npk + 1L, n)) {
         S  <- S + .point_info_R(info_data[, ord[j]], info_mode, k)
         Ic <- infor0 + S / j
-        if (det(Ic) > 1e-20 && rcond(Ic) > 1e-14) return(ord[seq_len(j)])
+        if (.nonsingular_info(Ic)) return(ord[seq_len(j)])
       }
     }
     # extremely rare (full set singular): fall through to the shared fallbacks.
@@ -213,8 +213,120 @@
     idx <- ok(sort(sample.int(n, n_init, replace = TRUE)))
     if (!is.null(idx)) return(idx)
   }
-  stop("Could not find a non-singular starting design after ", max_tries,
-       " tries.", call. = FALSE)
+  # None of the quick choices is non-singular: build a start by construction.
+  # It succeeds whenever the candidate set carries a non-singular design at all,
+  # so an error below is a statement about the candidate set, not about luck.
+  gs <- .greedy_support_idx(info_mode, info_data, k, infor0)
+  if (length(gs$idx)) return(gs$idx)
+  with0 <- if (any(infor0 != 0)) " and the existing design" else ""
+  if (gs$rank < k)
+    stop(sprintf(paste0(
+      "Could not find a non-singular starting design: the %d candidate points%s ",
+      "together give an information matrix of rank %d, but the model has %d ",
+      "parameters. The candidate points have too few distinct covariate values ",
+      "for this model, or a parameter is not estimable in the design region. Use ",
+      "a finer grid (a smaller first step; more 'init_levels' with ",
+      "continuous = TRUE) or a larger candidate set."), n, with0, gs$rank, k),
+      call. = FALSE)
+  stop(sprintf(paste0(
+    "Could not find a non-singular starting design: the model is too ",
+    "ill-conditioned in this parametrisation. The information matrix of all %d ",
+    "candidate points%s has reciprocal condition number %.1e after scaling to ",
+    "unit diagonal. Use a better-conditioned parametrisation, for example an ",
+    "orthogonal polynomial basis."), n, with0, gs$rcond),
+    call. = FALSE)
+}
+
+# Is an information matrix non-singular, as far as a starting design goes?
+# The matrix is scaled to unit diagonal first, D M D with D = diag(M)^(-1/2),
+# and the test is the reciprocal condition number of the scaled matrix.  This
+# does not depend on the units of the covariates or on the scale of the
+# parameters, and it is the quantity that decides whether a Cholesky
+# factorisation of M (the engine's inverse) is accurate.  Truly singular
+# designs give 1e-15 or less; `tol` leaves three orders of magnitude above that.
+# (The test used before, det(M) > 1e-20 && rcond(M) > 1e-14, was an absolute
+# one.  It rejected every design of a well-posed but badly scaled model -- a
+# polynomial of degree 9 in the monomial basis, a quadratic in a covariate on
+# [0, 1e-4] -- so that no starting design could be found for such a model.)
+.nonsingular_info <- function(M, tol = 1e-12) {
+  M <- as.matrix(M)
+  d <- diag(M)
+  if (!all(is.finite(M)) || any(d <= 0)) return(FALSE)
+  s  <- 1 / sqrt(d)
+  rc <- tryCatch(rcond(M * tcrossprod(s)),
+                 error = function(e) { .rethrow_if_timeout(e); 0 })
+  isTRUE(rc > tol)
+}
+
+# Information matrix of ALL candidate columns with equal weights (the candidate
+# contribution only; add infor0 outside).
+.mean_info <- function(info_data, info_mode, k) {
+  M <- if (info_mode == 0L) tcrossprod(info_data) / ncol(info_data)
+       else matrix(rowMeans(info_data), k, k)
+  0.5 * (M + t(M))
+}
+
+# A starting support by construction, for use when the quick choices (minmax,
+# equally spaced, random) are all singular: greedy rank building, the analogue
+# for information matrices of a QR factorisation with column pivoting.  The
+# parameters are scaled by the diagonal of the information of ALL candidates
+# (so the choice is scale-free); an existing design covers its own directions
+# from the start.  At each step the candidate with the most information in the
+# directions not yet covered, tr(P A_i) with P the projector on them, joins the
+# support and its directions are removed from P.  At most k points are chosen.
+# Returns list(idx, rank, rcond): idx is integer(0) when the candidates do not
+# cover all k directions (rank < k: NO non-singular design exists on the
+# candidate set) or when even the chosen support is numerically singular;
+# rank and rcond describe the scaled information of all candidates together.
+.greedy_support_idx <- function(info_mode, info_data, k, infor0) {
+  out  <- list(idx = integer(0), rank = 0L, rcond = 0)
+  Mall <- infor0 + .mean_info(info_data, info_mode, k)
+  d    <- diag(Mall)
+  if (!all(is.finite(Mall))) return(out)
+  if (any(d <= 0)) { out$rank <- as.integer(min(sum(d > 0), k - 1L)); return(out) }
+  s   <- 1 / sqrt(d)
+  SS  <- tcrossprod(s)                       # scaling: (D M D)[a, b] = s_a M[a, b] s_b
+  ev  <- eigen(Mall * SS, symmetric = TRUE, only.values = TRUE)$values
+  out$rank  <- as.integer(sum(ev > 1e-12 * max(ev)))
+  out$rcond <- tryCatch(rcond(Mall * SS),
+                        error = function(e) { .rethrow_if_timeout(e); 0 })
+  # scaled trace of every candidate: the yardstick for "adds something"
+  tr_all <- if (info_mode == 0L) colSums(info_data^2 * s^2)
+            else as.numeric(as.numeric(diag(s^2, k)) %*% info_data)
+  # directions an existing design already covers
+  Q <- matrix(0, k, 0L)
+  if (any(infor0 != 0)) {
+    e0 <- eigen(0.5 * (infor0 + t(infor0)) * SS, symmetric = TRUE)
+    Q  <- e0$vectors[, e0$values > 1e-8, drop = FALSE]
+  }
+  idx <- integer(0)
+  while (ncol(Q) < k) {
+    P  <- diag(k) - tcrossprod(Q)
+    Pw <- P * SS                                              # D P D
+    gain <- if (info_mode == 0L) colSums(info_data * (Pw %*% info_data))
+            else as.numeric(as.numeric(Pw) %*% info_data)     # tr(P D A_i D)
+    gain[!is.finite(gain)] <- -Inf
+    i <- which.max(gain)
+    floor_i <- 1e-12 * max(tr_all[i], .Machine$double.xmin)   # rounding level of this point
+    if (!length(i) || !(gain[i] > floor_i)) break             # nothing left to add
+    C  <- P %*% (.point_info_R(info_data[, i], info_mode, k) * SS) %*% P
+    ec <- eigen(0.5 * (C + t(C)), symmetric = TRUE)
+    # a new point brings its clear directions; a point chosen again (it alone
+    # covers a weak direction) brings all that is left of it
+    keep <- ec$values > max(floor_i, if (i %in% idx) 0 else 1e-6 * ec$values[1L])
+    keep[1L] <- TRUE
+    idx <- union(idx, i)
+    Q   <- qr.Q(qr(cbind(Q, ec$vectors[, keep, drop = FALSE])))
+    if (ncol(Q) > k) Q <- Q[, seq_len(k), drop = FALSE]
+  }
+  if (ncol(Q) < k || !length(idx)) {
+    # an existing design that covers everything: one candidate is enough
+    if (ncol(Q) >= k && ncol(info_data) > 0L) idx <- which.max(tr_all) else return(out)
+  }
+  w  <- rep(1 / length(idx), length(idx))
+  Ic <- infor0 + .info_ind_R(idx, w, info_mode, info_data, k)
+  if (.nonsingular_info(Ic)) out$idx <- as.integer(idx)
+  out
 }
 
 #' Build an initial support for a design problem (information-matrix model).

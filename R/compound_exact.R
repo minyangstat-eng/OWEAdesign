@@ -78,7 +78,7 @@
 #' @seealso \code{\link{compound_design}}, \code{\link{compound_criterion}},
 #'   \code{\link{exact_design}} (the single-criterion version).
 #' @examples
-#' f1 <-function(x, th) { q <- c(1, x[1]); e <- sum(q * th)
+#' f1 <- function(x, th) { q <- c(1, x[1]); e <- sum(q * th)
 #'                         (exp(e / 2) / (1 + exp(e))) * q }
 #' f2 <- function(x, th) { q <- c(1, x[1], x[1]^2); e <- sum(q * th)
 #'                         (exp(e / 2) / (1 + exp(e))) * q }

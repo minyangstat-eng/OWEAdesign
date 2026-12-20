@@ -1,40 +1,45 @@
-## Resubmission of OWEAdesign 0.6.0 (new package)
+## OWEAdesign 0.6.1 (update of a package on CRAN)
 
-This is a resubmission. It addresses the two points raised in the latest
-CRAN reply:
+This is a bug-fix release. OWEAdesign 0.6.0 was published on 2026-12-09, so
+the update comes early; the reason is that the bug shows up as an error for
+valid input. For some models and design regions that are perfectly valid,
+`optimal_design()` stopped with "Could not find a non-singular starting
+design after 50 tries". Four causes of that error are fixed (details in
+NEWS.md):
 
-* Package and software names in the Description field are single-quoted and
-  written with their exact case: 'C++', 'RcppArmadillo' and 'shiny' (the
-  last one was previously written 'Shiny').
-* No example uses `\dontrun{}` any more. The four examples that were wrapped
-  (`compound_design()`, `compound_criterion()`, `compound_exact_design()`
-  and `fit_design()`) each run in under one second, so they were unwrapped
-  and are now executed by `R CMD check`.
+* the coarse grid of the automatic warm start could be too coarse for the
+  model (one covariate and 8 or more parameters; covariates with very
+  different ranges; a covariate next to a factor with many levels);
+* the test for a non-singular starting design was an absolute one on the
+  determinant, so a well-posed but badly scaled model could not be started;
+* the search for a starting design ended in random draws and could miss on a
+  grid that does carry the model;
+* start grids were sized by their number of points only, which is not enough
+  when one of several covariates carries many model terms.
 
-The points of the earlier reply remain fixed (quoted software names; no
-relative file URIs in README.md).
+There is no change to the user interface: no function, argument or return
+value was added, removed or renamed. Seven tests were added; the 257 tests
+of 0.6.0 pass unchanged.
 
 ### Test environments
 
+* GitHub Actions, `R CMD check --as-cran`: R-devel, R-release and R-oldrel on
+  Ubuntu; R-release on macOS and on Windows
+  (https://github.com/minyangstat-eng/OWEAdesign/actions)
 * Windows 11, R 4.3.2 (local): `R CMD check --as-cran`
-* GitHub Actions (R-devel, R-release and R-oldrel on Ubuntu; R-release on
-  macOS and Windows): https://github.com/minyangstat-eng/OWEAdesign/actions
 
 ### R CMD check results
 
-0 errors | 0 warnings | 1 note
+0 errors | 0 warnings | 0 notes
 
-* "New submission": this is the package's first submission.
+(The local check shows two notes that come from the local machine, not from
+the package: it cannot verify the current time, and pandoc is not installed
+to check README.md / NEWS.md.)
 
-### Comments for the CRAN team
+### CRAN checks of 0.6.0
 
-* The package implements the Optimal Weights Exchange Algorithm of Yang,
-  Biedermann and Tang (2013) <doi:10.1080/01621459.2013.806268> for general
-  linear, nonlinear and generalized linear models. It is unrelated to the
-  existing CRAN package OWEA (crossover designs), apart from the shared
-  algorithm name; that is why this package is called OWEAdesign.
-* The compiled code is C++ via Rcpp / RcppArmadillo; no system requirements
-  beyond a C++ compiler.
-* The slower tests (a few Shiny server tests and the alternative solver's
-  tests) are skipped on CRAN with `skip_on_cran()`; the remaining tests run
-  in well under a minute.
+All 12 flavors report OK; there is nothing to correct there.
+
+### Reverse dependencies
+
+There are none.

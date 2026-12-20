@@ -254,8 +254,10 @@ and a user-supplied model function is differentiated by finite differences
 
 \item{init_levels}{number of equally spaced levels per continuous covariate
 of the coarse grid the continuous search starts from (default 3: the two
-ends and the midpoint; raised automatically if the grid would have fewer
-than \eqn{k + 1} points).}
+ends and the midpoint). It is raised automatically if the grid would have
+fewer than \eqn{k + 1} points, and then further until the grid carries a
+non-singular design for the model (a covariate with many model terms
+needs as many levels).}
 
 \item{init_points}{optional matrix of starting support points for the
 continuous search (one row per point, one column per covariate, factor

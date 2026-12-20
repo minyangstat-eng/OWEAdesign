@@ -1,7 +1,7 @@
 Package: OWEAdesign
 Type: Package
 Title: Optimal Weights Exchange Algorithm for Approximate Optimal Designs
-Version: 0.6.0
+Version: 0.6.1
 Authors@R: person("Min", "Yang", role = c("aut", "cre"),
                   email = "minyang.stat@gmail.com")
 Description: Finds D- and A-optimal approximate designs for linear, nonlinear

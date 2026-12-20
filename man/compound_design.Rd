@@ -151,7 +151,6 @@ unique but the design attaining them need not be, so two runs may return
 different supports with the same \eqn{\Psi_\alpha}.
 }
 \examples{
-\dontrun{
 # one design for two models at once
 f1 <- function(x, th) { q <- c(1, x[1], x[2]); e <- sum(q * th)
                         (exp(e / 2) / (1 + exp(e))) * q }
@@ -165,7 +164,6 @@ res <- compound_design(
   step_sequence = c(0.5, 0.1))
 print(res)
 res$efficiency
-}
 }
 \seealso{
 \code{\link{optimal_design}}, \code{\link{compound_sensitivity}}.

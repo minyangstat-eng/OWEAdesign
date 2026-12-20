@@ -1,14 +1,18 @@
 ## Resubmission of OWEAdesign 0.6.0 (new package)
 
-This is a resubmission. Compared with the version submitted on 2026-10-18 it
-addresses the two points raised in the CRAN reply:
+This is a resubmission. It addresses the two points raised in the latest
+CRAN reply:
 
-* Software names in the Description field are now single-quoted: 'C++',
-  'RcppArmadillo' and 'Shiny'.
-* README.md no longer contains the relative file URI `../deploy/deploy.R`,
-  which pointed outside the package. The README's other relative links (to
-  the `slides/` folder, which is not part of the package) were replaced by
-  absolute URLs to the package's GitHub repository.
+* Package and software names in the Description field are single-quoted and
+  written with their exact case: 'C++', 'RcppArmadillo' and 'shiny' (the
+  last one was previously written 'Shiny').
+* No example uses `\dontrun{}` any more. The four examples that were wrapped
+  (`compound_design()`, `compound_criterion()`, `compound_exact_design()`
+  and `fit_design()`) each run in under one second, so they were unwrapped
+  and are now executed by `R CMD check`.
+
+The points of the earlier reply remain fixed (quoted software names; no
+relative file URIs in README.md).
 
 ### Test environments
 

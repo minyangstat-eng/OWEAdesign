@@ -78,8 +78,7 @@
 #' @seealso \code{\link{compound_design}}, \code{\link{compound_criterion}},
 #'   \code{\link{exact_design}} (the single-criterion version).
 #' @examples
-#' \dontrun{
-#' f1 <- function(x, th) { q <- c(1, x[1]); e <- sum(q * th)
+#' f1 <-function(x, th) { q <- c(1, x[1]); e <- sum(q * th)
 #'                         (exp(e / 2) / (1 + exp(e))) * q }
 #' f2 <- function(x, th) { q <- c(1, x[1], x[1]^2); e <- sum(q * th)
 #'                         (exp(e / 2) / (1 + exp(e))) * q }
@@ -89,7 +88,6 @@
 #'                     list(info_vector = f2, theta = c(0.5, 1, -0.5), p = 0)),
 #'   design_box = list(c(-2, 2)), step_sequence = c(0.5, 0.1), seed = 1)
 #' print(r)
-#' }
 #' @export
 compound_exact_design <- function(n, components, alpha = NULL,
                                   design_box = NULL, step_sequence = NULL,

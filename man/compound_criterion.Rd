@@ -100,7 +100,6 @@ internally and evaluated at the exact points supplied, so an off-grid design is
 scored correctly rather than snapped to its nearest neighbours.
 }
 \examples{
-\dontrun{
 f <- function(x, th) { q <- c(1, x[1], x[2]); e <- sum(q * th)
                        (exp(e / 2) / (1 + exp(e))) * q }
 cmp <- list(list(info_vector = f, theta = c(0.5, 1, -1), p = 0),
@@ -109,7 +108,6 @@ cmp <- list(list(info_vector = f, theta = c(0.5, 1, -1), p = 0),
 X   <- as.matrix(expand.grid(seq(-2, 2, 0.1), seq(-2, 2, 0.1)))
 fac <- rbind(c(-2, -2), c(-2, 2), c(2, -2), c(2, 2))
 compound_criterion(fac, rep(0.25, 4), cmp, candidate_set = X)
-}
 }
 \seealso{
 \code{\link{compound_design}}, \code{\link{verify_optimality}}.

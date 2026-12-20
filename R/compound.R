@@ -432,7 +432,6 @@
 #'   \code{times}, \code{grid_sizes} and \code{total_time}.
 #' @seealso \code{\link{optimal_design}}, \code{\link{compound_sensitivity}}.
 #' @examples
-#' \dontrun{
 #' # one design for two models at once: a logistic main-effects model
 #' # (D-optimal) and a logistic model with an interaction (D-optimal)
 #' f1 <- function(x, th) { q <- c(1, x[1], x[2]); e <- sum(q * th)
@@ -446,7 +445,6 @@
 #'   design_box = list(c(-2, 2), c(-2, 2)),
 #'   step_sequence = c(0.5, 0.1))
 #' print(res)
-#' }
 #' @export
 compound_design <- function(components, alpha = NULL,
                             design_box = NULL, step_sequence = NULL,
@@ -730,7 +728,6 @@ compound_design <- function(components, alpha = NULL,
 #'   the exact points supplied, so an off-grid design is scored correctly.
 #' @seealso \code{\link{compound_design}}, \code{\link{verify_optimality}}.
 #' @examples
-#' \dontrun{
 #' f <- function(x, th) { q <- c(1, x[1], x[2]); e <- sum(q * th)
 #'                        (exp(e / 2) / (1 + exp(e))) * q }
 #' cmp <- list(list(info_vector = f, theta = c(0.5, 1, -1), p = 0),
@@ -740,7 +737,6 @@ compound_design <- function(components, alpha = NULL,
 #' # score a 2^2 factorial under the compound criterion
 #' fac <- rbind(c(-2, -2), c(-2, 2), c(2, -2), c(2, 2))
 #' compound_criterion(fac, rep(0.25, 4), cmp, candidate_set = X)
-#' }
 #' @export
 compound_criterion <- function(support, weights = NULL, components,
                                alpha = NULL, psi_star = NULL,

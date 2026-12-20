@@ -92,8 +92,7 @@ set is the full grid, as before. Supply \code{candidate_set} to control the
 points exactly.
 }
 \examples{
-\dontrun{
-f1 <- function(x, th) { q <- c(1, x[1]); e <- sum(q * th)
+f1 <-function(x, th) { q <- c(1, x[1]); e <- sum(q * th)
                         (exp(e / 2) / (1 + exp(e))) * q }
 f2 <- function(x, th) { q <- c(1, x[1], x[1]^2); e <- sum(q * th)
                         (exp(e / 2) / (1 + exp(e))) * q }
@@ -105,7 +104,6 @@ r <- compound_exact_design(
 print(r)
 r$counts
 r$efficiency_exact
-}
 }
 \seealso{
 \code{\link{compound_design}}, \code{\link{compound_criterion}},

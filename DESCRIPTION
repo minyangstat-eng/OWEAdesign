@@ -18,7 +18,7 @@ Description: Finds D- and A-optimal approximate designs for linear, nonlinear
     merging of neighbouring support points. Also provides
     exact (integer-run) designs, maximum-likelihood estimation of the model
     parameters from an observed data set, simulation studies, and a
-    point-and-click 'Shiny' app.
+    point-and-click 'shiny' app.
 License: GPL-3
 Encoding: UTF-8
 Imports:

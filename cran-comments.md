@@ -18,8 +18,11 @@ NEWS.md):
   when one of several covariates carries many model terms.
 
 There is no change to the user interface: no function, argument or return
-value was added, removed or renamed. Seven tests were added; the 257 tests
-of 0.6.0 pass unchanged.
+value was added, removed or renamed. Seven tests were added. One existing
+test of the compound-design solver asked for a sensitivity below 1e-8 where
+the solver's tolerance is 1e-6; GitHub's current Ubuntu runners return
+1.5e-8 there (the square root of the machine epsilon), so the test now uses
+the solver's tolerance.
 
 ### Test environments
 

@@ -249,7 +249,7 @@ test_that("the compound branch reaches the solver and converges", {
     cc <- cmp_computed()
     expect_null(cc$error)
     expect_true(cc$res$converged)
-    expect_lt(cc$res$max_d, 1e-8)
+    expect_lt(cc$res$max_d, 1e-6)                  # the solver's tolerance eps0
     expect_equal(cur(), "cmp_results")             # a good compute advances
 
     # the efficiency-weighted value is an average efficiency

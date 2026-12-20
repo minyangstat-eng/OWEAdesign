@@ -44,15 +44,20 @@ test_that("a single A component reproduces optimal_design()", {
 test_that("the compound equivalence theorem holds at the optimum", {
   r <- compound_design(cmp3, alpha = c(0.4, 0.35, 0.25), candidate_set = Xg)
   expect_true(r$converged)
-  expect_lt(r$max_d, 1e-8)
+  # The tolerance of the three checks below is the solver's own, eps0 = 1e-6.
+  # A tighter one is not guaranteed: the weight step is accepted only while the
+  # criterion strictly increases, which in double precision stops improving the
+  # sensitivities at about sqrt(.Machine$double.eps) = 1.5e-8 (the value some
+  # platforms return on the support; others reach 1e-15).
+  expect_lt(r$max_d, 1e-6)
 
   v <- compound_sensitivity(r, cmp3, Xg)
   # sensitivity <= 0 everywhere ...
-  expect_lt(max(v$sensitivity), 1e-8)
+  expect_lt(max(v$sensitivity), 1e-6)
   # ... and = 0 on the support
   idx <- apply(r$support, 1, function(p)
     which.min(rowSums((Xg - matrix(p, nrow(Xg), 2, byrow = TRUE))^2)))
-  expect_lt(max(abs(v$sensitivity[idx])), 1e-8)
+  expect_lt(max(abs(v$sensitivity[idx])), 1e-6)
   # Euler identity  sum_j tr(K_j M_j) = Psi_alpha
   expect_lt(abs(v$euler), 1e-10)
   # weighted sensitivities sum to zero

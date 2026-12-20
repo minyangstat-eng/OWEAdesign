@@ -77,7 +77,10 @@ number of covariates (factor entries ignored). For example, with
 \code{step_sequence = list(c(1, 0.1, 0.01), c(0.5, 0.05, 0.005))} runs two
 stages with a different step per covariate. May be omitted (or
 \code{numeric(0)}) when every covariate is a factor. Omit when
-\code{candidate_set} is supplied.}
+\code{candidate_set} is supplied. A step should divide the range of its
+covariate: a grid starts at the lower end of the range and never leaves
+it, so with a step that does not divide the range the upper end is not a
+grid point (a warning says so).}
 
 \item{info_vector}{information-vector model, either \code{function(x)} or
 \code{function(x, theta)} returning the length-k vector \eqn{f}.}

@@ -1,9 +1,29 @@
 # OWEAdesign 0.6.1
 
-A bug-fix release. Every fix concerns one error, "Could not find a
-non-singular starting design after 50 tries", which could stop
-`optimal_design()`, `exact_design()` and `owea()` for a model and a design
-region that are perfectly valid. It had four causes.
+A bug-fix release.
+
+## Grid points outside the design region
+
+* A grid step that does not divide the range of its covariate could put grid
+  points -- and so support points of the design returned -- OUTSIDE the design
+  region: with step 0.6 on [0, 1] the grid was 0, 0.6, 1.2. The number of grid
+  steps was rounded to the nearest integer; it is now the number of steps that
+  fit in the range. This holds for `make_grid()`, `candidate_grid()`, the
+  grids and refinement stages of `optimal_design()`, `exact_design()`,
+  `compound_design()` and `compound_exact_design()`, the check grid of
+  `verify_optimality()`, and the app (grid sizes, the random comparison design,
+  and the default step of the grid check after a continuous search, which was
+  a rounded fortieth of the range and is now the exact fortieth). A grid
+  starts at the lower end of the range and never leaves it. If the step does
+  not divide the range, the upper end is not a grid point, and a warning now
+  says so (once per call): choose a step that divides the range to have both
+  ends in the grid. Grids whose step divides the range are unchanged.
+
+## "Could not find a non-singular starting design"
+
+This error ("... after 50 tries") could stop `optimal_design()`,
+`exact_design()` and `owea()` for a model and a design region that are
+perfectly valid. It had four causes.
 
 * The automatic warm start (`auto_warm_start = TRUE`, used when the first
   solve does not converge) built its coarse grid with one step for all
@@ -44,7 +64,8 @@ and the message says so: it gives the rank of the information matrix of all
 candidate points together and the number of parameters, or reports that the
 model is too ill-conditioned in its parametrisation.
 
-Problems that were solved before are solved as before.
+Apart from grids whose step does not divide the range, problems that were
+solved before are solved as before.
 
 # OWEAdesign 0.6.0
 

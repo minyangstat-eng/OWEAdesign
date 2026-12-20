@@ -100,6 +100,8 @@ compound_exact_design <- function(n, components, alpha = NULL,
                                   snap_support = TRUE,
                                   max_iter = 100L, eps0 = 1e-6,
                                   accept_tol = 1e-9, verbose = FALSE) {
+  # one warning per call for a grid step that does not divide a range (grid.R)
+  .step_scope_begin(); on.exit(.step_scope_end(), add = TRUE)
   t_start <- proc.time()[3]
 
   n <- as.integer(round(n))

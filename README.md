@@ -26,9 +26,21 @@ on it.
 
 `OWEAdesign` is on CRAN: `install.packages("OWEAdesign")`.
 
-A bug-fix release. One error, *"Could not find a non-singular starting design
-after 50 tries"*, could stop `optimal_design()` for a model and a design region
-that are perfectly valid. Its four causes are fixed:
+A bug-fix release, with two fixes.
+
+**Grid points outside the design region.** A grid step that does not divide the
+range of its covariate could put grid points, and so support points of the
+design, *outside* the design region: step 0.6 on `[0, 1]` gave the grid 0, 0.6,
+1.2. A grid now starts at the lower end of the range and never leaves it (in
+`optimal_design()`, `exact_design()`, the compound designs,
+`verify_optimality()`, `make_grid()`, `candidate_grid()` and the app). If the
+step does not divide the range, the upper end is not a grid point, and a
+warning says so: choose a step that divides the range. Grids whose step
+divides the range are unchanged.
+
+**One error**, *"Could not find a non-singular starting design after 50
+tries"*, could stop `optimal_design()` for a model and a design region that
+are perfectly valid. Its four causes are fixed:
 
 - **The automatic warm start** (`auto_warm_start`, used when the first solve
   does not converge) built a coarse grid that could not carry the model when
@@ -49,8 +61,8 @@ that are perfectly valid. Its four causes are fixed:
   model terms.
 
 When the error does appear now, the candidate points really cannot carry the
-model, and the message gives the reason. Problems that were solved before are
-solved as before.
+model, and the message gives the reason. Apart from grids whose step does not
+divide the range, problems that were solved before are solved as before.
 
 ## What's new in 0.6.0
 
@@ -340,6 +352,9 @@ Give **either** a continuous design region **or** a fixed candidate set:
   solves on the coarse grid, then refines only small neighbourhoods of the
   current support at each finer step, so the cost is dominated by the first
   stage. This reaches a fine resolution without ever materializing a fine grid.
+  Choose steps that divide the range of their covariate: a grid starts at `lo`
+  and never leaves `[lo, hi]`, so with a step that does not divide the range
+  `hi` is not a grid point (a warning says so).
 
   ```r
   optimal_design(info_vector = info_vec, theta = th,

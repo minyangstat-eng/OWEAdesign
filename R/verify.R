@@ -177,7 +177,7 @@ verify_optimality <- function(support, weights = NULL,
     # as optimal_design's check_global does).  criterion_only never builds it.
     by   <- .expand_stage_step(as.numeric(step), is_factor, sum(!is_factor),
                                length(design_box))
-    npts <- prod(ifelse(is_factor, nlevels, round((hi - lo) / by) + 1))
+    npts <- prod(ifelse(is_factor, nlevels, .grid_steps(lo, hi, by) + 1))
     if (npts > max_points && !criterion_only) {
       msg <- sprintf(paste0("verify_optimality(): the design_box + step grid has ",
                             "%.0f design points (> max_points = %.0f)."),

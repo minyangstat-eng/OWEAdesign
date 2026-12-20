@@ -21,3 +21,11 @@ Reconciles the two calling conventions of the original packages: it accepts
 \code{lower}/\code{upper} corners (information-vector version) and uses the
 robust point count of the information-matrix version.
 }
+\details{
+The grid of a covariate starts at its lower end and takes steps of size
+\code{by} for as long as it stays inside the range, so no grid point lies
+outside \code{[lower, upper]}. If the step does not divide the range, the
+grid ends before the upper end, which is then not a grid point, and a
+warning says so; choose a step that divides the range to have both ends in
+the grid.
+}

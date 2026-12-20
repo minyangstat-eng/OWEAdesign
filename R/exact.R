@@ -168,6 +168,8 @@ exact_design <- function(n,
                          continuous = FALSE, info_jacobian = NULL,
                          init_levels = 3L, n_starts = 30L, n_audit = 20000L,
                          verbose = FALSE) {
+  # one warning per call for a grid step that does not divide a range (grid.R)
+  .step_scope_begin(); on.exit(.step_scope_end(), add = TRUE)
   t_start <- proc.time()[3]
 
   n <- as.integer(round(n))

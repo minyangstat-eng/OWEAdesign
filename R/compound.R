@@ -455,6 +455,8 @@ compound_design <- function(components, alpha = NULL,
                             n0 = 0, n1 = 1,
                             max_iter = 100L, eps0 = 1e-6,
                             accept_tol = 1e-9, verbose = FALSE) {
+  # one warning per call for a grid step that does not divide a range (grid.R)
+  .step_scope_begin(); on.exit(.step_scope_end(), add = TRUE)
   t_start <- proc.time()[3]
 
   if (!is.list(components) || length(components) < 1L)
@@ -787,7 +789,7 @@ compound_criterion <- function(support, weights = NULL, components,
     by   <- .expand_stage_step(as.numeric(step), m0$is_factor,
                                sum(!m0$is_factor), length(design_box))
     npts <- prod(ifelse(m0$is_factor, m0$nlevels,
-                        round((m0$hi - m0$lo) / by) + 1))
+                        .grid_steps(m0$lo, m0$hi, by) + 1))
     if (npts > max_points) {
       msg <- sprintf(paste0("compound_criterion(): the design_box + step grid ",
                             "has %.0f design points (> max_points = %.0f)."),

@@ -15,7 +15,10 @@ candidate_grid(design_box, step)
 \item{step}{grid spacing for the CONTINUOUS covariates: a scalar (same
 spacing for every continuous covariate), a vector with one entry per
 continuous covariate, or a vector with one entry per covariate (factor
-entries are ignored). Factor covariates always enumerate all their levels.}
+entries are ignored). Factor covariates always enumerate all their levels.
+The grid of a covariate starts at \code{lo} and never leaves the range, so
+a step should divide the range: if it does not, \code{hi} is not a grid
+point (a warning says so).}
 }
 \value{
 an \eqn{n \times N} numeric matrix of all grid points; factor columns

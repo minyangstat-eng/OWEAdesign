@@ -2,11 +2,79 @@
 # grid.R -- candidate-grid construction and neighbourhood refinement.
 # ===========================================================================
 
+# Number of grid steps of size `by` that fit in [lo, hi]: the grid of a
+# covariate is lo, lo + by, ..., lo + n * by with n = .grid_steps(lo, hi, by),
+# the largest number of steps that stays inside the range.  Every grid, every
+# grid size and every lattice index in the package uses this one rule.  (The
+# count used before, round((hi - lo) / by), put the last point OUTSIDE the range
+# when the step does not divide it and the remainder is half a step or more:
+# step 0.6 on [0, 1] gave the grid 0, 0.6, 1.2.)  .grid_slack() absorbs the
+# rounding error of the quotient (hi - lo) / by for a step that does divide the
+# range (0.6 / 0.01 is 59.99999999999999): the ends and the step are decimal
+# numbers stored in binary, so the quotient is off by up to a few units of
+# eps * (|lo| + |hi|) / by.
+.grid_slack <- function(lo, hi, by)
+  1e-9 + 8 * .Machine$double.eps * (abs(lo) + abs(hi)) / by
+.grid_steps <- function(lo, hi, by) floor((hi - lo) / by + .grid_slack(lo, hi, by))
+
+# Warn when a grid step does not divide the range of its covariate: the grid
+# then ends before the upper end, which is often a support point of an optimal
+# design.  `by` is the per-covariate step, with factor covariates already set to
+# range (levels - 1) and step 1.
+#
+# One call of a design function builds several grids from the same step (the
+# reference solves of a compound design, the whole-box check, the candidate set
+# of an exact design).  Such a function opens a scope with
+#     .step_scope_begin(); on.exit(.step_scope_end(), add = TRUE)
+# and within the outermost scope a given warning is issued once.  Outside any
+# scope (make_grid() or candidate_grid() called directly) it is always issued.
+.step_state <- new.env(parent = emptyenv())
+.step_state$depth <- 0L
+.step_state$seen  <- character(0)
+.step_scope_begin <- function() {
+  if (.step_state$depth <= 0L) { .step_state$depth <- 0L; .step_state$seen <- character(0) }
+  .step_state$depth <- .step_state$depth + 1L
+  invisible(NULL)
+}
+.step_scope_end <- function() {
+  .step_state$depth <- max(.step_state$depth - 1L, 0L)
+  invisible(NULL)
+}
+
+.warn_step_remainder <- function(lower, upper, by) {
+  rem <- (upper - lower) / by - .grid_steps(lower, upper, by)   # fraction of a step left
+  bad <- which(is.finite(rem) & rem > .grid_slack(lower, upper, by))
+  if (!length(bad)) return(invisible(NULL))
+  last <- lower[bad] + .grid_steps(lower[bad], upper[bad], by[bad]) * by[bad]
+  fmt  <- function(z) vapply(z, function(u) format(u, digits = 7), character(1))
+  msg  <- sprintf(paste0(
+    "the grid step does not divide the range of %s: %s. The grid ends at the ",
+    "last point inside the range, so the upper end is not a grid point; choose ",
+    "a step that divides the range to have both ends in the grid."),
+    if (length(bad) == 1L) sprintf("covariate %d", bad)
+    else paste("covariates", paste(bad, collapse = ", ")),
+    paste(sprintf("step %s on [%s, %s] ends at %s", fmt(by[bad]), fmt(lower[bad]),
+                  fmt(upper[bad]), fmt(last)), collapse = "; "))
+  if (.step_state$depth > 0L) {
+    if (msg %in% .step_state$seen) return(invisible(NULL))
+    .step_state$seen <- c(.step_state$seen, msg)
+  }
+  warning(msg, call. = FALSE)
+  invisible(NULL)
+}
+
 #' Build a full rectangular candidate grid.
 #'
 #' Reconciles the two calling conventions of the original packages: it accepts
 #' \code{lower}/\code{upper} corners (information-vector version) and uses the
 #' robust point count of the information-matrix version.
+#'
+#' The grid of a covariate starts at its lower end and takes steps of size
+#' \code{by} for as long as it stays inside the range, so no grid point lies
+#' outside \code{[lower, upper]}. If the step does not divide the range, the
+#' grid ends before the upper end, which is then not a grid point, and a
+#' warning says so; choose a step that divides the range to have both ends in
+#' the grid.
 #'
 #' @param lower,upper numeric vectors: the range of each covariate.
 #' @param by grid step: a scalar (same step for every covariate) or a vector
@@ -21,9 +89,13 @@ make_grid <- function(lower, upper, by) {
   if (length(by) == 1L) by <- rep(by, d)
   if (length(by) != d)
     stop("'by' must have length 1 or length(lower)", call. = FALSE)
+  if (any(!is.finite(by)) || any(by <= 0))
+    stop("'by' must be finite and positive", call. = FALSE)
+  if (any(upper < lower))
+    stop("'upper' must not be below 'lower'", call. = FALSE)
+  .warn_step_remainder(lower, upper, by)
   axes <- lapply(seq_len(d), function(j) {
-    npt <- round((upper[j] - lower[j]) / by[j]) + 1L
-    lower[j] + (seq_len(npt) - 1L) * by[j]
+    lower[j] + (0:.grid_steps(lower[j], upper[j], by[j])) * by[j]
   })
   X <- as.matrix(expand.grid(axes))
   colnames(X) <- if (!is.null(names(lower))) names(lower)
@@ -48,6 +120,9 @@ make_grid <- function(lower, upper, by) {
 #'   spacing for every continuous covariate), a vector with one entry per
 #'   continuous covariate, or a vector with one entry per covariate (factor
 #'   entries are ignored). Factor covariates always enumerate all their levels.
+#'   The grid of a covariate starts at \code{lo} and never leaves the range, so
+#'   a step should divide the range: if it does not, \code{hi} is not a grid
+#'   point (a warning says so).
 #' @return an \eqn{n \times N} numeric matrix of all grid points; factor columns
 #'   hold integer levels \code{1..L}.
 #' @export
@@ -119,15 +194,15 @@ candidate_grid <- function(design_box, step) {
 # of the FULL design_box + step grid, without building or scanning the grid.
 # The grid is a Cartesian product of per-covariate axes, so the nearest grid
 # point is the coordinate-wise nearest axis value: continuous dim j has axis
-# lo[j] + k*by[j], k = 0..round((hi[j]-lo[j])/by[j]) (as in make_grid); factor
-# dims enumerate 1..nlevels[j].  O(m*d) instead of O(m*N*d).
+# lo[j] + k*by[j], k = 0...grid_steps(lo[j], hi[j], by[j]) (as in make_grid);
+# factor dims enumerate 1..nlevels[j].  O(m*d) instead of O(m*N*d).
 .offgrid_dmax <- function(pts, lo, hi, by, is_factor, nlevels) {
   pts <- as.matrix(pts)
   dev <- matrix(0, nrow(pts), ncol(pts))
   for (j in seq_len(ncol(pts))) {
     ax_lo <- if (is_factor[j]) 1 else lo[j]
     b     <- if (is_factor[j]) 1 else by[j]
-    kmax  <- if (is_factor[j]) nlevels[j] - 1 else round((hi[j] - lo[j]) / b)
+    kmax  <- if (is_factor[j]) nlevels[j] - 1 else .grid_steps(lo[j], hi[j], b)
     k <- pmin(pmax(round((pts[, j] - ax_lo) / b), 0), kmax)
     dev[, j] <- abs(pts[, j] - (ax_lo + k * b))
   }
@@ -145,7 +220,7 @@ candidate_grid <- function(design_box, step) {
   N    <- length(box_lo)
   if (length(new_step) == 1L)        new_step        <- rep(new_step, N)
   if (length(neighbor_radius) == 1L) neighbor_radius <- rep(neighbor_radius, N)
-  Nmax <- round((box_hi - box_lo) / new_step)
+  Nmax <- .grid_steps(box_lo, box_hi, new_step)          # last lattice index inside the box
   prev_support <- as.matrix(prev_support)
   pieces <- list()
   for (s in seq_len(nrow(prev_support))) {
@@ -162,7 +237,8 @@ candidate_grid <- function(design_box, step) {
     snap <- numeric(N)
     for (d in seq_len(N))
       snap[d] <- if (is_factor[d]) min(max(round(x[d]), 1L), nlevels[d])
-                 else box_lo[d] + round((x[d] - box_lo[d]) / new_step[d]) * new_step[d]
+                 else box_lo[d] + min(max(round((x[d] - box_lo[d]) / new_step[d]), 0),
+                                      Nmax[d]) * new_step[d]
     pieces[[length(pieces) + 1L]] <- matrix(snap, nrow = 1L)
   }
   unique(do.call(rbind, pieces))
@@ -204,7 +280,7 @@ refined_grid <- function(box_lo, box_hi, prev_support, neighbor_radius, new_step
   N    <- length(box_lo)
   if (length(new_step) == 1L)        new_step        <- rep(new_step, N)
   if (length(neighbor_radius) == 1L) neighbor_radius <- rep(neighbor_radius, N)
-  Nmax <- round((box_hi - box_lo) / new_step)
+  Nmax <- .grid_steps(box_lo, box_hi, new_step)          # last lattice index inside the box
   pieces <- list()
   prev_support <- as.matrix(prev_support)
   for (s in seq_len(nrow(prev_support))) {
@@ -217,7 +293,8 @@ refined_grid <- function(box_lo, box_hi, prev_support, neighbor_radius, new_step
     })
     if (all(lengths(axes) > 0))
       pieces[[length(pieces) + 1L]] <- unname(as.matrix(expand.grid(axes)))
-    snap <- box_lo + round((x - box_lo) / new_step) * new_step
+    # the previous support snapped to the lattice, kept inside the box
+    snap <- box_lo + pmin(pmax(round((x - box_lo) / new_step), 0), Nmax) * new_step
     pieces[[length(pieces) + 1L]] <- matrix(snap, nrow = 1L)
   }
   unique(do.call(rbind, pieces))

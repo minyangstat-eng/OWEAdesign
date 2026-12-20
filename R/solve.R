@@ -173,7 +173,10 @@ owea <- function(prob, eps0 = 1e-6, max_outer = 2000L, verbose = FALSE,
 #'   \code{step_sequence = list(c(1, 0.1, 0.01), c(0.5, 0.05, 0.005))} runs two
 #'   stages with a different step per covariate. May be omitted (or
 #'   \code{numeric(0)}) when every covariate is a factor. Omit when
-#'   \code{candidate_set} is supplied.
+#'   \code{candidate_set} is supplied. A step should divide the range of its
+#'   covariate: a grid starts at the lower end of the range and never leaves
+#'   it, so with a step that does not divide the range the upper end is not a
+#'   grid point (a warning says so).
 #' @param factor_levels for the \code{candidate_set} path only: an integer
 #'   vector with one entry per \code{candidate_set} column marking factor
 #'   columns (the number of levels \code{L >= 2}); \code{NA}/\code{0}/\code{1}
@@ -404,6 +407,8 @@ optimal_design <- function(design_box = NULL, step_sequence = NULL,
                            init_levels = 3L, init_points = NULL,
                            n_starts = 30L, n_audit = 20000L, merge_tol = 1e-3,
                            verbose = FALSE) {
+  # one warning per call for a grid step that does not divide a range (grid.R)
+  .step_scope_begin(); on.exit(.step_scope_end(), add = TRUE)
   # Wall clock for the WHOLE call, as exact_design() and compound_design() also
   # report it: the grid construction, the model evaluation over it and any
   # check_global verification are part of what the call costs, and timing only
@@ -858,7 +863,7 @@ optimal_design <- function(design_box = NULL, step_sequence = NULL,
       } else {
         gstep <- .expand_stage_step(as.numeric(global_step), is_factor,
                                     sum(!is_factor), length(is_factor))
-        npts  <- prod(ifelse(is_factor, nlevels, round((box_hi - box_lo) / gstep) + 1))
+        npts  <- prod(ifelse(is_factor, nlevels, .grid_steps(box_lo, box_hi, gstep) + 1))
         if (npts > global_max_points) {
           warning(sprintf("optimal_design(): the whole-box grid check at step (%s) would evaluate %.0f design points (> global_max_points = %.0f); it was skipped.",
                           paste(format(gstep[!is_factor]), collapse = ","), npts,
@@ -944,7 +949,7 @@ optimal_design <- function(design_box = NULL, step_sequence = NULL,
                                        sum(!is_factor), length(is_factor))
       gstep_lab <- paste(format(gstep[!is_factor]), collapse = ",")
       npts  <- prod(ifelse(is_factor, nlevels,               # grid size, no build
-                           round((box_hi - box_lo) / gstep) + 1))
+                           .grid_steps(box_lo, box_hi, gstep) + 1))
       do_it <- TRUE
       if (npts > global_max_points) {
         msg <- sprintf("optimal_design(): the whole-box global check at step (%s) would evaluate %.0f design points (> global_max_points = %.0f).",

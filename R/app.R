@@ -87,7 +87,8 @@
 }
 
 # Full-box grid size at each stage of the step sequence, for the large-grid
-# warning: prod(continuous: round((hi-lo)/step)+1) * prod(factor nlevels).
+# warning: prod(continuous: steps that fit in the range + 1, as in make_grid())
+# * prod(factor nlevels).
 # Returns one count per stage (integer-ish numeric), or 1 for an all-factor box.
 # With continuous = TRUE there is no grid to warn about: the single count is the
 # small coarse grid the continuous search starts from (3 levels per continuous
@@ -99,9 +100,9 @@
                       function(cv) as.numeric(cv$nlevels), numeric(1)))
   if (isTRUE(continuous)) return(nlev * 3^sum(!fac))
   if (length(db$step_sequence) == 0L) return(nlev)               # all-factor
-  rng <- vapply(covariates[!fac],
-                function(cv) as.numeric(cv$hi) - as.numeric(cv$lo), numeric(1))
-  vapply(db$step_sequence, function(by) nlev * prod(round(rng / by) + 1), numeric(1))
+  lo <- vapply(covariates[!fac], function(cv) as.numeric(cv$lo), numeric(1))
+  hi <- vapply(covariates[!fac], function(cv) as.numeric(cv$hi), numeric(1))
+  vapply(db$step_sequence, function(by) nlev * prod(.grid_steps(lo, hi, by) + 1), numeric(1))
 }
 
 # Number of design points verify_optimality() will scan for a model spec:
@@ -119,27 +120,31 @@
     step <- as.numeric(step)
     if (!length(step) || any(!is.finite(step)) || any(step <= 0)) return(NA_real_)
     if (!any(!fac)) return(nlev)
-    rng <- vapply(db[!fac], function(b) b[2] - b[1], numeric(1))
-    if (length(step) != 1L && length(step) != length(rng)) return(NA_real_)
-    return(nlev * prod(round(rng / step) + 1))
+    lo <- vapply(db[!fac], function(b) b[1], numeric(1))
+    hi <- vapply(db[!fac], function(b) b[2], numeric(1))
+    if (length(step) != 1L && length(step) != length(lo)) return(NA_real_)
+    return(nlev * prod(.grid_steps(lo, hi, step) + 1))
   }
   if (isTRUE(spec$continuous)) return(NA_real_)
   if (!length(spec$finest)) return(nlev)                         # all-factor
-  rng <- vapply(db[!fac], function(b) b[2] - b[1], numeric(1))
-  nlev * prod(round(rng / spec$finest) + 1)
+  lo <- vapply(db[!fac], function(b) b[1], numeric(1))
+  hi <- vapply(db[!fac], function(b) b[2], numeric(1))
+  nlev * prod(.grid_steps(lo, hi, spec$finest) + 1)
 }
 
 # A suggested grid step for an explicit grid check of a design, as the text the
 # app's step box shows: the finest step(s) of a grid spec, or, for a continuous
-# search, one fortieth of each continuous covariate's range (2 significant
-# digits) -- one value per continuous covariate, comma-separated.
+# search, one fortieth of each continuous covariate's range -- one value per
+# continuous covariate, comma-separated.  The fortieth is not rounded: a step
+# that does not divide the range leaves the upper end of the range out of the
+# check grid (rounding to 2 significant digits gave 0.12 for a range of 5).
 .ui_verify_step_default <- function(spec) {
   if (length(spec$finest)) return(paste(format(spec$finest), collapse = ", "))
   db  <- spec$design_box
   fac <- vapply(db, function(b) length(b) == 1L, logical(1))
   if (!any(!fac)) return("")
   rng <- vapply(db[!fac], function(b) b[2] - b[1], numeric(1))
-  paste(format(signif(rng / 40, 2)), collapse = ", ")
+  paste(vapply(rng / 40, function(s) format(s, digits = 10), character(1)), collapse = ", ")
 }
 
 # within-kind index + kind ("f"/"x") for each covariate, in display order.
@@ -573,7 +578,7 @@
       pts[, j] <- sample.int(meta$nlevels[j], n, replace = TRUE)
       if (on_grid) pool_size <- pool_size * meta$nlevels[j]
     } else if (on_grid) {                       # grid values lo + (0..m-1) * step
-      m <- round((meta$hi[j] - meta$lo[j]) / by[j]) + 1
+      m <- .grid_steps(meta$lo[j], meta$hi[j], by[j]) + 1
       pts[, j] <- meta$lo[j] + (sample.int(m, n, replace = TRUE) - 1) * by[j]
       pool_size <- pool_size * m
     } else {
